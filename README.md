@@ -79,8 +79,8 @@
 
 ### 方式一：直接运行 exe（推荐）
 
-1. 从 [Releases](https://github.com/xianyu-sheng/voice_calender_tool/releases) 下载最新版 `语音日历工具.exe`
-2. 双击运行即可，无需安装
+1. 克隆仓库后自行打包（见下方「打包为 exe」），或在本机直接源码运行
+2. 打包生成的 exe 双击运行即可，无需安装 Python/Node 环境
 
 ### 方式二：源码运行
 
@@ -103,8 +103,10 @@ venv\Scripts\activate  # Windows
 # 安装依赖
 pip install -r requirements.txt
 
-# 确认离线语音模型存在
-# 默认路径：backend/vosk-model/vosk-model-small-cn-0.22
+# 下载离线语音模型（约 40MB，首次运行必需）
+# 地址：https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
+# 解压后放到 backend/vosk-model/vosk-model-small-cn-0.22
+# 模型较大未随仓库分发；也可用环境变量 VOSK_MODEL_PATH 指向自定义路径
 
 # 配置 API Key（可选，用于大模型解析复杂语音指令）
 cp .env.example .env
@@ -149,8 +151,8 @@ python -m PyInstaller build.spec --noconfirm
 ## 🏗️ 技术架构
 
 ```
-D:\语音版的日历工具/
-├── app.py                   # 源码运行入口之一
+voice_calender_tool/
+├── app.py                   # 源码运行入口（Flask 托管前端 dist + 后端 API）
 ├── desktop_app.py           # 桌面版 exe 运行入口
 ├── build.bat                # Windows 打包脚本
 ├── build.spec               # PyInstaller 打包配置
@@ -182,9 +184,7 @@ D:\语音版的日历工具/
 │   └── vosk-model/          # 本地 Vosk 中文语音识别模型
 │
 ├── dist/                    # 打包后的 exe 输出目录
-├── instance/                # 本地运行数据目录
-├── whisper-models/          # 本地模型目录
-├── requirements.txt         # 根目录 Python 依赖
+├── instance/                # 本地运行数据目录（SQLite 数据库）
 ├── start.bat                # Windows 启动脚本
 ├── start.sh                 # Shell 启动脚本
 └── README.md                # 项目说明文档
@@ -199,6 +199,7 @@ D:\语音版的日历工具/
 | **后端** | Flask + SQLAlchemy | RESTful API 服务 |
 | **数据库** | SQLite | 轻量级本地存储 |
 | **语音** | Web Audio API + Vosk + DeepSeek | 离线识别 + 智能语义解析 |
+| **桌面壳** | pywebview | exe 模式下的原生窗口容器 |
 | **打包** | PyInstaller | 生成独立 exe 文件 |
 
 ---
@@ -320,6 +321,21 @@ D:\语音版的日历工具/
 | `PUT` | `/api/reminders/:id/sent` | 标记提醒已发送 |
 | `DELETE` | `/api/reminders/:id` | 删除提醒 |
 
+### 天气 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/weather` | 按城市或坐标获取天气（用于日程页天气展示） |
+
+### 多端同步 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/sync/status` | 查询同步服务状态 |
+| `GET` | `/api/sync/handshake` | 设备握手，建立同步会话 |
+| `POST` | `/api/sync/rotate-token` | 轮换同步令牌 |
+| `POST` | `/api/sync/push-todos` | 推送任务数据到对端设备 |
+
 ---
 
 ## 📱 响应式布局
@@ -351,10 +367,24 @@ D:\语音版的日历工具/
 backend/vosk-model/vosk-model-small-cn-0.22
 ```
 
+模型未随仓库分发，需手动下载：
+
+```bash
+# 下载地址（约 40MB）
+# https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
+mkdir -p backend/vosk-model
+cd backend/vosk-model
+wget https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
+unzip vosk-model-small-cn-0.22.zip
+```
+
 如果模型放在其他位置，可以设置环境变量：
 
 ```bash
+# Windows
 VOSK_MODEL_PATH=D:\path\to\vosk-model-small-cn-0.22
+# Linux/macOS
+export VOSK_MODEL_PATH=/path/to/vosk-model-small-cn-0.22
 ```
 
 ### DeepSeek API 配置（可选）
@@ -394,7 +424,7 @@ export default defineConfig({
   server: {
     port: 5173,  // 开发端口
     proxy: {
-      '/api': 'http://localhost:8000'  # API 代理
+      '/api': 'http://localhost:8000'  // API 代理
     }
   }
 })
